@@ -71,6 +71,58 @@ npm run dev
 | 标准物质 | `reference` | 标准物质 | 物质名称、证书编号、定值日期 |
 | 同行评审 | `review` | 同行评审 | 评审编号、评审意见、评审日期 |
 
+## 批次领用对账（试剂配制 × 溶液标定）
+
+试剂配制页内置「批次领用对账」面板（溶液标定页默认打开「标定领用清单」页签），
+把**试剂剩余台账**、**批次领用申请/领取回执**与**溶液标定单**串成一条可对账链路：
+
+- 批次台账按 `批次编号` 维护总量与剩余可领（题述演示数据：`R15` 仅剩 1 份、`R16` 备用 4 份，
+  首次启动自动建账，可用 `POST /api/reconciliation/batches` 覆盖置数）。
+- 领用申请以客户端 `request_id`（或系统 `LY-xxxxxx` 申请单号）幂等；提交即按原子条件扣量
+  发放回执，也可先建申请再用「登记领件/回包」上报。
+- 余量扣减在单个 SQLite 写事务内用
+  `UPDATE rc_batch SET remaining_qty=remaining_qty-? WHERE batch_no=? AND remaining_qty>=?`
+  并校验 rowcount，并发提交不会超发：R15 余量为 1 时甲、乙各领 1，只有一份量会被承诺。
+- 领取回执在发放时**冻结当时的批次号与有效期**；之后「修订批次有效期」只改台账当前值，
+  已确认标定单采用的回执仍能回查当时快照。
+- 回执缺「有效期核对」时不计入标定已使用，也不能被标定单采用结账；
+  申请人凭**原回执**补核对即可，不换回执、不产生新扣量。
+- 回包（领件结果回调）按 `callback_id` 与申请单号幂等：断线重投返回同一张回执，
+  余量不二次扣减；凭原申请/幂等号可查实际领取结果与完整轨迹。
+- 批次不足时在**原申请单号**上更换批次（如乙从 R15 换到 R16），
+  申请历史保留 `申请提交 → 缺量 → 换批 → 领取` 事件链。
+- 标定经办人在「标定领用清单」对已核对回执执行「采用回执结账」，
+  会创建/确认 `solution` 标定单并把回执快照（批次、有效期、回执号）写回标定记录；
+  领用结果同步出 `GET /api/reconciliation/calibration-list`。
+
+主要接口（同时提供 `/api/requisition/...`、`/api/requisitions/...`、`/api/batches`
+等兼容路径，请求体兼容中文字段）：
+
+| 动作 | 方法与路径 |
+| --- | --- |
+| 批次台账列表/登记 | `GET/POST /api/reconciliation/batches` |
+| 修订批次有效期 | `POST /api/reconciliation/batches/{batch_no}/revise-expiry` |
+| 领用申请列表/提交 | `GET/POST /api/reconciliation/applications` |
+| 凭原申请查结果 | `GET /api/reconciliation/applications/by-request/{request_id}` |
+| 登记领件/处理回包（幂等） | `POST /api/reconciliation/callbacks` 或 `/applications/{app_no}/receive` |
+| 原回执补有效期核对 | `POST /api/reconciliation/applications/{app_no}/verify-expiry` |
+| 原申请更换批次 | `POST /api/reconciliation/applications/{app_no}/switch-batch` |
+| 回执回查（冻结快照） | `GET /api/reconciliation/receipts/{receipt_no}` |
+| 标定领用清单 | `GET /api/reconciliation/calibration-list` |
+| 标定单创建/采用回执结账 | `POST /api/reconciliation/calibrations`、`POST /calibrations/{id}/adopt-receipt` |
+
+对账域状态保存在同一 SQLite 库的 `rc_batch / rc_application / rc_receipt / rc_event`
+表中（`WORKBENCH_DB` 可改库路径），并把批次/标定同步镜像到通用 `reagent`、`solution`
+模块记录，因此原有列表、导出与动作接口同样能看到对账结果。
+
+验收：
+
+```bash
+make test-backend          # 含 tests/test_reconciliation_r15.py 的 8 个场景用例
+# 先 make backend 起服务（建议用全新 WORKBENCH_DB），再：
+make scenario-r15          # scripts/scenario_r15_http.py，27 项 HTTP 断言
+```
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

@@ -29,3 +29,8 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 批次领用对账等定制动作的附带参数（通用动作忽略）。
+    receipt_no: str | None = None
+    batch_no: str | None = None
+    request_id: str | None = None
+    values: dict[str, Any] = Field(default_factory=dict)

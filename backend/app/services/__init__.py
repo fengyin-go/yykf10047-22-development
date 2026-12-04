@@ -22,6 +22,7 @@ from app.services.waste import WasteService
 from app.services.safety import SafetyService
 from app.services.reference import ReferenceService
 from app.services.review import ReviewService
+from app.services.reconciliation import reconciliation_service
 
 SERVICES: dict[str, BaseModuleService] = {
     "project": ProjectService(),
@@ -44,6 +45,11 @@ SERVICES: dict[str, BaseModuleService] = {
     "safety": SafetyService(),
     "reference": ReferenceService(),
     "review": ReviewService(),
+    # 批次领用对账：专用领域服务（SQLite 台账/回执/幂等），同时挂到通用资源路由。
+    "reconciliation": reconciliation_service,
+    "requisition": reconciliation_service,
+    "requisitions": reconciliation_service,
+    "batch-reconciliation": reconciliation_service,
 }
 
 

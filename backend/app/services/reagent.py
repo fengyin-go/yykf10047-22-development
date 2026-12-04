@@ -9,7 +9,7 @@ class ReagentService(BaseModuleService):
     ENTITY = "试剂配制"
     OPERATION_TERM = "批次确认"
     ACTION_HOLD = None
-    LIST_FIELDS = ["试剂名称", "配制日期", "批次编号", "有效期至", "负责人", "附注"]
+    LIST_FIELDS = ["试剂名称", "配制日期", "批次编号", "有效期至", "负责人", "附注", "剩余可领"]
     REQUIRED_FIELDS = ["试剂名称", "配制日期", "批次编号"]
     STATUS_ORDER = ["草稿", "待确认", "已确认", "已撤回"]
     ACTION_RULES = {"批次确认": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
